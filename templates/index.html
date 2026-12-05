@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DNA Target Motif & Cleavage Site Scanner</title>
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --card: #ffffff;
+            --soft: #f8fafc;
+            --indigo: #4338ca;
+            --teal: #0d9488;
+            --amber: #f59e0b;
+            --rose: #e11d48;
+            --text: #0f172a;
+            --muted: #475569;
+            --border: #e2e8f0;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+            background: radial-gradient(circle at top left, #1e1b4b, #0f172a 55%, #064e3b 100%);
+            color: var(--text);
+            min-height: 100vh;
+            padding: 24px 16px;
+        }
+        .shell {
+            max-width: 960px;
+            margin: 0 auto;
+            background: var(--card);
+            border-radius: 18px;
+            overflow: hidden;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+        }
+        .header {
+            background: linear-gradient(125deg, #1e1b4b 0%, #312e81 48%, #0f766e 100%);
+            color: #ffffff;
+            padding: 24px 28px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .header h1 { margin: 0 0 6px 0; font-size: 1.65rem; }
+        .header p { margin: 0; color: #cbd5e1; font-size: 0.95rem; }
+        @keyframes floatHelix {
+            0%, 100% { transform: translateY(0px) rotate(-2deg); }
+            50% { transform: translateY(-4px) rotate(2deg); }
+        }
+        .helix-anim { animation: floatHelix 2.8s ease-in-out infinite; }
+        .body-pad { padding: 26px 28px; }
+        label {
+            display: block;
+            font-weight: 700;
+            margin-top: 16px;
+            margin-bottom: 6px;
+            color: #1e293b;
+        }
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 10px;
+            align-items: center;
+        }
+        .pill-label {
+            font-size: 0.78rem;
+            font-weight: 700;
+            background: #eef2ff;
+            color: var(--indigo);
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid #c7d2fe;
+        }
+        textarea, input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid var(--border);
+            border-radius: 10px;
+            font-family: "Consolas", monospace;
+            font-size: 0.95rem;
+        }
+        textarea:focus, input[type="text"]:focus {
+            outline: none;
+            border-color: var(--indigo);
+        }
+        button {
+            border: 1px solid #cbd5e1;
+            background: #f1f5f9;
+            color: #0f172a;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+        button:hover { transform: translateY(-1px); background: #e2e8f0; }
+        .btn-sample { background: #ecfdf5; border-color: #6ee7b7; color: #065f46; }
+        .btn-sample:hover { background: #d1fae5; }
+        .btn-preset { background: #eef2ff; border-color: #a5b4fc; color: #3730a3; }
+        .btn-preset:hover { background: #e0e7ff; }
+        .btn-run {
+            margin-top: 18px;
+            width: 100%;
+            padding: 13px;
+            border: none;
+            border-radius: 10px;
+            background: linear-gradient(90deg, #4338ca, #0d9488);
+            color: #ffffff;
+            font-size: 1.05rem;
+            font-weight: 700;
+            box-shadow: 0 8px 20px rgba(67, 56, 202, 0.28);
+        }
+        .btn-run:hover { filter: brightness(1.06); }
+        .error-msg {
+            margin-top: 16px;
+            padding: 12px 16px;
+            background: #fff1f2;
+            color: #be123c;
+            border-left: 5px solid var(--rose);
+            border-radius: 8px;
+            font-weight: 600;
+        }
+        .results-wrap {
+            margin-top: 26px;
+            padding-top: 22px;
+            border-top: 2px dashed var(--border);
+        }
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+        }
+        .stat-tile {
+            padding: 14px;
+            border-radius: 12px;
+            color: #ffffff;
+            text-align: center;
+        }
+        .t-indigo { background: linear-gradient(135deg, #4338ca, #6366f1); }
+        .t-teal { background: linear-gradient(135deg, #0f766e, #14b8a6); }
+        .t-amber { background: linear-gradient(135deg, #d97706, #f59e0b); }
+        .t-rose { background: linear-gradient(135deg, #be123c, #f43f5e); }
+        .stat-k { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.92; }
+        .stat-v { font-size: 1.4rem; font-weight: 800; margin-top: 4px; }
+
+        .composition-bar {
+            margin-top: 14px;
+            background: var(--soft);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 14px;
+        }
+        .gc-track {
+            height: 12px;
+            border-radius: 999px;
+            background: #fde68a;
+            overflow: hidden;
+            margin-top: 8px;
+            display: flex;
+        }
+        .gc-fill { background: #0d9488; height: 100%; }
+        .at-fill { background: #f59e0b; height: 100%; }
+
+        .enzyme-card {
+            margin-top: 14px;
+            background: #f0fdf4;
+            border: 1px solid #86efac;
+            border-radius: 10px;
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .cut-badge {
+            background: #065f46;
+            color: #ffffff;
+            font-family: Consolas, monospace;
+            padding: 5px 11px;
+            border-radius: 7px;
+            font-weight: 700;
+        }
+
+        /* Diagram Panel */
+        .diagram-panel {
+            margin-top: 18px;
+            background: #0b1120;
+            color: #f8fafc;
+            border-radius: 14px;
+            padding: 16px;
+            border: 1px solid #1e293b;
+        }
+        .diagram-head {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            font-size: 0.86rem;
+            color: #94a3b8;
+            margin-bottom: 10px;
+        }
+        .inspector-box {
+            margin-top: 10px;
+            padding: 10px 14px;
+            background: #1e293b;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            color: #e2e8f0;
+        }
+
+        .frag-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .frag-pill {
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 6px 12px;
+            font-family: Consolas, monospace;
+            font-size: 0.88rem;
+            font-weight: 700;
+        }
+
+        .chip {
+            display: inline-block;
+            padding: 6px 12px;
+            margin: 4px;
+            border-radius: 999px;
+            background: #e0e7ff;
+            color: #3730a3;
+            border: 1px solid #818cf8;
+            font-family: Consolas, monospace;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .chip:hover, .chip.active {
+            background: #f59e0b;
+            color: #0f172a;
+            border-color: #d97706;
+        }
+
+        .seq-box {
+            margin-top: 12px;
+            padding: 16px;
+            background: #0b1120;
+            border-radius: 12px;
+            font-family: "Consolas", monospace;
+            font-size: 1rem;
+            line-height: 1.9;
+            word-break: break-all;
+        }
+        .b-A { color: #4ade80; }
+        .b-T { color: #f87171; }
+        .b-G { color: #facc15; }
+        .b-C { color: #60a5fa; }
+
+        .hit-span {
+            background: rgba(250, 204, 21, 0.22);
+            border-bottom: 3px solid #facc15;
+            padding: 2px 1px;
+            border-radius: 4px;
+            font-weight: 800;
+        }
+        .hit-span.focused {
+            background: #f59e0b;
+            border-bottom: 3px solid #ffffff;
+        }
+        .hit-span.focused span { color: #0f172a !important; }
+
+        .bio-note {
+            display: none;
+            margin-top: 12px;
+            padding: 14px 16px;
+            background: #eff6ff;
+            border-left: 5px solid #2563eb;
+            border-radius: 8px;
+            line-height: 1.55;
+        }
+    </style>
+</head>
+<body>
+<div class="shell">
+    <div class="header">
+        <div>
+            <h1>DNA Target Motif & Cleavage Site Scanner</h1>
+            <p>Double-Strand Motif Mapper, Restriction Cut Sites & Fragment Estimator</p>
+        </div>
+        <div class="helix-anim">
+            <svg width="56" height="56" viewBox="0 0 64 64" fill="none">
+                <path d="M16 6 C48 18, 48 46, 16 58" stroke="#34d399" stroke-width="4" stroke-linecap="round"/>
+                <path d="M48 6 C16 18, 16 46, 48 58" stroke="#a5b4fc" stroke-width="4" stroke-linecap="round"/>
+                <line x1="22" y1="15" x2="42" y2="15" stroke="#fde047" stroke-width="2.5"/>
+                <line x1="27" y1="26" x2="37" y2="26" stroke="#f87171" stroke-width="2.5"/>
+                <line x1="27" y1="38" x2="37" y2="38" stroke="#60a5fa" stroke-width="2.5"/>
+                <line x1="22" y1="49" x2="42" y2="49" stroke="#fde047" stroke-width="2.5"/>
+            </svg>
+        </div>
+    </div>
+
+    <div class="body-pad">
+        <form method="POST">
+            <label for="sequence">1. DNA Sequence (A, T, G, C or NCBI FASTA)</label>
+            <div class="toolbar">
+                <span class="pill-label">NCBI Reference Samples:</span>
+                {% for key, s in samples.items() %}
+                    <button type="button" class="btn-sample" onclick="loadSample('{{ key }}')">{{ s.label }}</button>
+                {% endfor %}
+                <button type="button" onclick="clearForm()">Clear</button>
+            </div>
+            <textarea id="sequence" name="sequence" rows="4" placeholder="Paste raw DNA bases or FASTA (>Accession...) here...">{{ sequence }}</textarea>
+
+            <label for="motif">2. Target Motif / Restriction Recognition Site</label>
+            <input type="text" id="motif" name="motif" value="{{ motif }}" placeholder="e.g., GAATTC">
+            <div class="toolbar" style="margin-top: 8px;">
+                {% for m_code, m_info in motif_library.items() %}
+                    <button type="button" class="btn-preset" onclick="selectMotif('{{ m_code }}')">
+                        {{ m_info.name }} ({{ m_code }})
+                    </button>
+                {% endfor %}
+            </div>
+
+            <button type="submit" class="btn-run">Scan Sequence & Render Cleavage Map</button>
+        </form>
+
+        {% if error %}
+            <div class="error-msg">{{ error }}</div>
+        {% endif %}
+
+        {% if results %}
+        <div class="results-wrap">
+            <div class="stats-row">
+                <div class="stat-tile t-indigo">
+                    <div class="stat-k">Sequence Length</div>
+                    <div class="stat-v">{{ results.length }} bp</div>
+                </div>
+                <div class="stat-tile t-teal">
+                    <div class="stat-k">GC Content</div>
+                    <div class="stat-v">{{ results.gc_percent }}%</div>
+                </div>
+                <div class="stat-tile t-amber">
+                    <div class="stat-k">Motif Hits</div>
+                    <div class="stat-v">{{ results.match_count }}</div>
+                </div>
+                <div class="stat-tile t-rose">
+                    <div class="stat-k">Cleavage Cuts</div>
+                    <div class="stat-v">{{ results.cut_sites | length }}</div>
+                </div>
+            </div>
+
+            <div class="composition-bar">
+                <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:0.9rem;">
+                    <span><strong>GC:</strong> {{ results.gc_percent }}% &nbsp;|&nbsp; <strong>AT:</strong> {{ results.at_percent }}%</span>
+                    <span style="font-family:Consolas,monospace;">
+                        A={{ results.counts.A }} &bull; T={{ results.counts.T }} &bull; G={{ results.counts.G }} &bull; C={{ results.counts.C }}
+                    </span>
+                </div>
+                <div class="gc-track" title="GC vs AT proportion">
+                    <div class="gc-fill" style="width: {{ results.gc_percent }}%;"></div>
+                    <div class="at-fill" style="width: {{ results.at_percent }}%;"></div>
+                </div>
+            </div>
+
+            <div class="enzyme-card">
+                <div>
+                    <strong>{{ results.motif_meta.name }} (5'-{{ results.motif }}-3' / 3'-{{ results.motif_comp }}-5'):</strong>
+                    {{ results.motif_meta.desc }}
+                </div>
+                <span class="cut-badge">{{ results.motif_meta.cut_notation }}</span>
+            </div>
+
+            <div class="toolbar" style="margin-top: 14px;">
+                <button type="button" onclick="toggleNote()">Toggle Biology & Palindrome Notes</button>
+                <button type="button" id="copyBtn" onclick="copyReport()">Copy Lab Summary</button>
+            </div>
+
+            <div id="bioNote" class="bio-note">
+                <strong>Key Concepts for Lab & Viva:</strong><br>
+                &bull; <strong>1-Based Coordinates:</strong> Biologists start counting at base <strong>1</strong> (5' end), whereas Python's <code>.find()</code> returns 0-based indices (shifted by <code>+1</code>).<br>
+                &bull; <strong>Palindrome & Sticky Ends:</strong> Type II enzymes like <em>EcoRI</em> recognize inverted repeats (palindromes) and cut asymmetrically to create overhanging ("sticky") ends that anneal with complementary fragments.
+            </div>
+
+            <!-- Interactive Double-Strand & Cleavage Map Diagram -->
+            <div class="diagram-panel">
+                <div class="diagram-head">
+                    <span><strong>Interactive Dual-Strand Cleavage Map</strong> (Top: 5'&rarr;3' Sense | Bottom: 3'&larr;5' Complement)</span>
+                    <span>Click any marker or chip to inspect</span>
+                </div>
+                <svg id="cleavageDiagram" width="100%" height="135" viewBox="0 0 860 135"></svg>
+                <div id="hitInspector" class="inspector-box">
+                    {% if results.positions %}
+                        Select a match chip or cleavage marker above to inspect position, cut site, and neighboring bases.
+                    {% else %}
+                        No motif occurrences found in this sequence.
+                    {% endif %}
+                </div>
+            </div>
+
+            <h3>Estimated Linear Digest Fragment Sizes:</h3>
+            <div class="frag-list">
+                {% for f_len in results.fragments %}
+                    <span class="frag-pill">Fragment {{ loop.index }}: {{ f_len }} bp</span>
+                {% endfor %}
+            </div>
+
+            <h3 style="margin-top: 18px;">1-Based Match Positions:</h3>
+            {% if results.positions %}
+                <div>
+                    {% for pos in results.positions %}
+                        <span class="chip" id="chip-{{ loop.index0 }}" onclick="focusHit({{ loop.index0 }})">
+                            Pos {{ pos }}
+                        </span>
+                    {% endfor %}
+                </div>
+                <div id="seqBox" class="seq-box"></div>
+            {% else %}
+                <p>No matches found for <strong>{{ results.motif }}</strong>.</p>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+    const SAMPLES = {{ samples | tojson }};
+
+    function loadSample(key) {
+        if (SAMPLES[key]) {
+            document.getElementById("sequence").value = SAMPLES[key].fasta;
+        }
+    }
+
+    function selectMotif(m) {
+        document.getElementById("motif").value = m;
+    }
+
+    function clearForm() {
+        document.getElementById("sequence").value = "";
+        document.getElementById("motif").value = "";
+    }
+
+    function toggleNote() {
+        const el = document.getElementById("bioNote");
+        el.style.display = (el.style.display === "block") ? "none" : "block";
+    }
+
+    {% if results %}
+    const seqStr = "{{ results.sequence }}";
+    const compStr = "{{ results.comp_sequence }}";
+    const motifStr = "{{ results.motif }}";
+    const positions = {{ results.positions | tojson }};
+    const cutSites = {{ results.cut_sites | tojson }};
+    const cutOffset = {{ results.motif_meta.cut_offset if results.motif_meta.cut_offset is not none else 'null' }};
+    const totalLen = {{ results.length }};
+
+    function renderDiagram(selectedIdx = -1) {
+        const svg = document.getElementById("cleavageDiagram");
+        const leftX = 48;
+        const rightX = 812;
+        const widthSpan = rightX - leftX;
+        const topStrandY = 48;
+        const botStrandY = 82;
+
+        let g = `
+            <text x="10" y="${topStrandY + 4}" fill="#94a3b8" font-size="12" font-family="Consolas">5'</text>
+            <text x="822" y="${topStrandY + 4}" fill="#94a3b8" font-size="12" font-family="Consolas">3'</text>
+            <text x="10" y="${botStrandY + 4}" fill="#94a3b8" font-size="12" font-family="Consolas">3'</text>
+            <text x="822" y="${botStrandY + 4}" fill="#94a3b8" font-size="12" font-family="Consolas">5'</text>
+
+            <!-- Sense & Complementary Strands -->
+            <line x1="${leftX}" y1="${topStrandY}" x2="${rightX}" y2="${topStrandY}" stroke="#34d399" stroke-width="5" stroke-linecap="round"/>
+            <line x1="${leftX}" y1="${botStrandY}" x2="${rightX}" y2="${botStrandY}" stroke="#60a5fa" stroke-width="5" stroke-linecap="round"/>
+
+            <!-- Base-pair ladder rungs -->
+            <line x1="${leftX}" y1="${topStrandY + 2}" x2="${leftX}" y2="${botStrandY - 2}" stroke="#475569" stroke-width="2"/>
+            <line x1="${rightX}" y1="${topStrandY + 2}" x2="${rightX}" y2="${botStrandY - 2}" stroke="#475569" stroke-width="2"/>
+
+            <text x="${leftX}" y="114" fill="#94a3b8" font-size="11" font-family="Consolas">1 bp</text>
+            <text x="${rightX - 48}" y="114" fill="#94a3b8" font-size="11" font-family="Consolas">${totalLen} bp</text>
+        `;
+
+        positions.forEach((pos, idx) => {
+            const ratio = (pos - 1) / Math.max(1, totalLen - 1);
+            const xStart = leftX + ratio * widthSpan;
+            const motifWidth = Math.max(8, (motifStr.length / Math.max(1, totalLen)) * widthSpan);
+            const isActive = (idx === selectedIdx);
+            const markerColor = isActive ? "#f59e0b" : "#fde047";
+
+            // Highlighted motif region spanning both strands
+            g += `<rect x="${xStart}" y="${topStrandY - 6}" width="${motifWidth}" height="${botStrandY - topStrandY + 12}" rx="3" fill="${markerColor}" fill-opacity="${isActive ? '0.45' : '0.22'}" stroke="${markerColor}" stroke-width="${isActive ? '2' : '1'}"/>`;
+
+            // Cleavage marker if enzyme has a cut_offset
+            let pinX = xStart + motifWidth / 2;
+            let labelText = `Start ${pos}`;
+            if (cutOffset !== null) {
+                const cutPos = pos + cutOffset - 1;
+                const cutRatio = (cutPos - 1) / Math.max(1, totalLen - 1);
+                pinX = leftX + cutRatio * widthSpan;
+                labelText = `Cut@${cutPos}`;
+            }
+
+            g += `
+                <g style="cursor:pointer" onclick="focusHit(${idx})">
+                    <line x1="${pinX}" y1="22" x2="${pinX}" y2="${botStrandY + 12}" stroke="${markerColor}" stroke-width="${isActive ? '3' : '2'}" stroke-dasharray="4,2"/>
+                    <circle cx="${pinX}" cy="20" r="${isActive ? '8' : '6'}" fill="${markerColor}" stroke="#0b1120" stroke-width="2"/>
+                    <text x="${pinX}" y="11" text-anchor="middle" fill="${markerColor}" font-size="11" font-weight="bold" font-family="Consolas">${labelText}</text>
+                </g>
+            `;
+        });
+
+        svg.innerHTML = g;
+    }
+
+    function colorBases(str) {
+        return str.split("").map(ch => `<span class="b-${ch}">${ch}</span>`).join("");
+    }
+
+    function renderSeq(selectedIdx = -1) {
+        const box = document.getElementById("seqBox");
+        if (!box) return;
+        let out = "";
+        let i = 0;
+        while (i < seqStr.length) {
+            const hitIdx = positions.indexOf(i + 1);
+            if (hitIdx !== -1) {
+                const cls = (hitIdx === selectedIdx) ? "hit-span focused" : "hit-span";
+                out += `<span class="${cls}">${colorBases(seqStr.slice(i, i + motifStr.length))}</span>`;
+                i += motifStr.length;
+            } else {
+                out += colorBases(seqStr[i]);
+                i++;
+            }
+        }
+        box.innerHTML = out;
+    }
+
+    function updateInspector(idx) {
+        const insp = document.getElementById("hitInspector");
+        if (!insp || idx < 0 || idx >= positions.length) return;
+        const startPos = positions[idx];
+        const endPos = startPos + motifStr.length - 1;
+        const compSlice = compStr.slice(startPos - 1, endPos);
+
+        let cutInfo = "No enzymatic cut offset defined for this motif.";
+        if (cutOffset !== null) {
+            const cutCoord = startPos + cutOffset - 1;
+            cutInfo = `Cleavage site after 1-based position <strong>${cutCoord}</strong> (5'-${motifStr}-3' / 3'-${compSlice}-5').`;
+        }
+        insp.innerHTML = `<strong>Hit #${idx + 1}:</strong> 1-based span <strong>${startPos}–${endPos} bp</strong> &bull; ${cutInfo}`;
+    }
+
+    function focusHit(idx) {
+        document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+        const chip = document.getElementById(`chip-${idx}`);
+        if (chip) chip.classList.add("active");
+        renderDiagram(idx);
+        renderSeq(idx);
+        updateInspector(idx);
+    }
+
+    renderDiagram();
+    renderSeq();
+
+    function copyReport() {
+        const summary = [
+            "DNA Target Motif & Cleavage Site Scanner Report",
+            "Sequence Length: {{ results.length }} bp",
+            "GC Content: {{ results.gc_percent }}% | AT Content: {{ results.at_percent }}%",
+            "Base Counts: A={{ results.counts.A }}, T={{ results.counts.T }}, G={{ results.counts.G }}, C={{ results.counts.C }}",
+            "Target Motif: {{ results.motif }} ({{ results.motif_meta.name }} | {{ results.motif_meta.cut_notation }})",
+            "Matches Found: {{ results.match_count }}",
+            "1-Based Start Positions: {{ results.positions | join(', ') if results.positions else 'None' }}",
+            "1-Based Cut Sites: {{ results.cut_sites | join(', ') if results.cut_sites else 'None' }}",
+            "Fragment Sizes (bp): {{ results.fragments | join(', ') }}"
+        ].join("\n");
+
+        navigator.clipboard.writeText(summary).then(() => {
+            const btn = document.getElementById("copyBtn");
+            btn.textContent = "Copied!";
+            setTimeout(() => { btn.textContent = "Copy Lab Summary"; }, 1500);
+        });
+    }
+    {% endif %}
+</script>
+</body>
+</html>
